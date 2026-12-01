@@ -1211,3 +1211,29 @@ button {
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* ---------- Modal Nueva venta: más ancho en escritorio (celular sin cambios) ---------- */
+@media (min-width: 761px) {
+  .modal-tarjeta-venta {
+    max-width: 1440px; /* 3 × 480px */
+  }
+
+  .modal-tarjeta-venta .venta-datos-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1.5fr;
+    gap: 0 16px;
+  }
+
+  .modal-tarjeta-venta .ayuda-modal {
+    margin-top: 6px;
+  }
+
+  .modal-tarjeta-venta .desglose-calculado {
+    max-width: 380px;
+    margin-left: auto;
+  }
+
+  .modal-tarjeta-venta .modal-acciones > button {
+    flex: 0 0 180px;
+  }
+}

@@ -710,8 +710,9 @@
 
   <!-- Modal: nueva venta -->
   <div id="modal-venta" class="modal-overlay" hidden>
-    <div class="modal-tarjeta modal-tarjeta-ancha">
+    <div class="modal-tarjeta modal-tarjeta-ancha modal-tarjeta-venta">
       <h3 id="titulo-modal-venta">Nueva venta</h3>
+      <div class="venta-datos-grid">
       <label>
         Cliente
         <input type="text" id="venta-cliente" placeholder="Nombre del cliente" required />
@@ -738,6 +739,7 @@
           <option value="si">Con factura A (precio incluye IVA)</option>
         </select>
       </label>
+      </div>
 
       <p class="ayuda-modal">Ítems de la venta</p>
       <div id="venta-lineas"></div>
