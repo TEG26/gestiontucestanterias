@@ -710,9 +710,9 @@
 
   <!-- Modal: nueva venta -->
   <div id="modal-venta" class="modal-overlay" hidden>
-    <div class="modal-tarjeta modal-tarjeta-ancha modal-tarjeta-venta">
+    <div class="modal-tarjeta modal-tarjeta-ancha modal-area-contenido">
       <h3 id="titulo-modal-venta">Nueva venta</h3>
-      <div class="venta-datos-grid">
+      <div class="modal-datos-grid grid-venta">
       <label>
         Cliente
         <input type="text" id="venta-cliente" placeholder="Nombre del cliente" required />
@@ -811,8 +811,9 @@
 
   <!-- Modal: nuevo/editar presupuesto -->
   <div id="modal-presupuesto" class="modal-overlay" hidden>
-    <div class="modal-tarjeta modal-tarjeta-ancha">
+    <div class="modal-tarjeta modal-tarjeta-ancha modal-area-contenido">
       <h3 id="titulo-modal-presupuesto">Nuevo presupuesto</h3>
+      <div class="modal-datos-grid grid-presupuesto">
       <label>
         Cliente
         <input type="text" id="presupuesto-cliente" placeholder="Nombre del cliente" required />
@@ -836,7 +837,7 @@
           <option value="incluido">IVA incluido en el precio</option>
         </select>
       </label>
-      <label>
+      <label class="span-2">
         Condición de entrega
         <input type="text" id="presupuesto-condicion-entrega" placeholder="Ej: 20 días desde la aceptación" required />
       </label>
@@ -844,6 +845,7 @@
         Nota aclaratoria (opcional)
         <input type="text" id="presupuesto-nota" placeholder="Ej: precios sujetos a disponibilidad de chapa" />
       </label>
+      </div>
 
       <p class="ayuda-modal">Ítems del presupuesto</p>
       <div id="presupuesto-lineas"></div>
@@ -990,8 +992,9 @@
 
   <!-- Modal: registrar/editar compra -->
   <div id="modal-compra" class="modal-overlay" hidden>
-    <div class="modal-tarjeta modal-tarjeta-ancha">
+    <div class="modal-tarjeta modal-tarjeta-ancha modal-area-contenido">
       <h3 id="titulo-modal-compra">Registrar compra</h3>
+      <div class="modal-datos-grid grid-compra">
       <label>
         Fecha
         <input type="date" id="compra-fecha" required />
@@ -1010,6 +1013,7 @@
           <option value="sin_factura">Sin factura (no aplica IVA)</option>
         </select>
       </label>
+      </div>
 
       <p class="ayuda-modal">Elementos comprados</p>
       <div id="compra-lineas"></div>

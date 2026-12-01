@@ -1212,36 +1212,43 @@ button {
   font-size: 12px;
 }
 
-/* ---------- Modal Nueva venta: más ancho en escritorio (celular sin cambios) ---------- */
+/* ---------- Ventanas grandes (Nueva venta, Nuevo presupuesto, Registrar compra) ----------
+   En escritorio ocupan el área de contenido: a la derecha del menú y debajo del título.
+   En celular no cambian. */
 @media (min-width: 761px) {
-  /* La ventana ocupa el área de contenido (a la derecha del menú, debajo del título) */
-  #modal-venta {
+  #modal-venta,
+  #modal-presupuesto,
+  #modal-compra {
     align-items: stretch;
     padding: 160px 28px 12px 220px;
   }
 
-  .modal-tarjeta-venta {
+  .modal-area-contenido {
     max-width: none;
     max-height: none;
     height: 100%;
   }
 
-  .modal-tarjeta-venta .venta-datos-grid {
+  .modal-area-contenido .modal-datos-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr 1.5fr;
     gap: 0 16px;
   }
 
-  .modal-tarjeta-venta .ayuda-modal {
+  .modal-area-contenido .grid-venta       { grid-template-columns: 2fr 1fr 1fr 1.5fr; }
+  .modal-area-contenido .grid-presupuesto { grid-template-columns: 2fr 1fr 1fr 2fr; }
+  .modal-area-contenido .grid-compra      { grid-template-columns: 1fr 2fr 2fr; }
+  .modal-area-contenido .span-2           { grid-column: span 2; }
+
+  .modal-area-contenido .ayuda-modal {
     margin-top: 6px;
   }
 
-  .modal-tarjeta-venta .desglose-calculado {
+  .modal-area-contenido .desglose-calculado {
     max-width: 380px;
     margin-left: auto;
   }
 
-  .modal-tarjeta-venta .modal-acciones > button {
+  .modal-area-contenido .modal-acciones > button {
     flex: 0 0 180px;
   }
 }
