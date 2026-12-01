@@ -1214,8 +1214,16 @@ button {
 
 /* ---------- Modal Nueva venta: más ancho en escritorio (celular sin cambios) ---------- */
 @media (min-width: 761px) {
+  /* La ventana ocupa el área de contenido (a la derecha del menú, debajo del título) */
+  #modal-venta {
+    align-items: stretch;
+    padding: 160px 28px 12px 220px;
+  }
+
   .modal-tarjeta-venta {
-    max-width: 1440px; /* 3 × 480px */
+    max-width: none;
+    max-height: none;
+    height: 100%;
   }
 
   .modal-tarjeta-venta .venta-datos-grid {
