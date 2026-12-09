@@ -1,5 +1,13 @@
 import { db, auth } from "./firebase-config.js";
 import {
+  crearBuscadorItems,
+  establecerItem,
+  reemplazarOpciones,
+  valorDeItemGuardado,
+  esValorLibre,
+  textoDeValorLibre
+} from "./buscador-items.js";
+import {
   collection,
   doc,
   runTransaction,
@@ -74,6 +82,7 @@ onSnapshot(query(materiasPrimasRef, orderBy("nombre")), (snapshot) => {
 });
 
 function nombreDeItem(tipo, refId) {
+  if (tipo === "libre") return decodeURIComponent(refId || "");
   if (tipo === "modulo") {
     const m = modulosCache.find((x) => x.id === refId);
     return m ? m.nombre : "(conjunto eliminado)";
@@ -86,6 +95,7 @@ function nombreDeItem(tipo, refId) {
 // cálculo de equivalentes (mínimo entre sus componentes) si es
 // conjunto — mismo criterio que en Análisis de producción y Conjuntos.
 function disponibleDeItem(tipo, refId) {
+  if (tipo === "libre") return Infinity; // ítem de texto libre: no lleva stock
   if (tipo === "producto") {
     const p = productosCache.find((x) => x.id === refId);
     return p ? p.stockActual || 0 : 0;
@@ -106,6 +116,7 @@ function disponibleDeItem(tipo, refId) {
 }
 
 function precioSugeridoDeItem(tipo, refId) {
+  if (tipo === "libre") return "";
   const coleccion = tipo === "producto" ? productosCache : modulosCache;
   const item = coleccion.find((x) => x.id === refId);
   return item && item.precioVenta ? item.precioVenta : "";
@@ -126,10 +137,8 @@ function opcionesItemsVenta() {
 }
 
 function refrescarSelectsLineasVenta() {
-  document.querySelectorAll(".linea-venta-item").forEach((select) => {
-    const valorPrevio = select.value;
-    select.innerHTML = opcionesItemsVenta();
-    select.value = valorPrevio;
+  document.querySelectorAll("select.linea-venta-item:not(.linea-presupuesto-item)").forEach((select) => {
+    reemplazarOpciones(select, opcionesItemsVenta());
   });
 }
 
@@ -303,7 +312,15 @@ function crearLineaVenta(item = null) {
   const inputCantidad = fila.querySelector(".linea-venta-cantidad");
   const inputPrecio = fila.querySelector(".linea-venta-precio");
 
-  if (item) selectItem.value = `${item.tipo}:${item.refId}`;
+  // Buscador: se tipean las primeras letras y aparecen las opciones,
+  // con el stock disponible de cada una a la derecha.
+  crearBuscadorItems(selectItem, {
+    detalle: (valor) => {
+      const [tipo, refId] = valor.split(":");
+      return `stock ${formatoNumero.format(disponibleDeItem(tipo, refId))}`;
+    }
+  });
+  if (item) establecerItem(selectItem, valorDeItemGuardado(item));
 
   selectItem.addEventListener("change", () => {
     const [tipo, refId] = selectItem.value.split(":");
@@ -467,6 +484,17 @@ function leerLineasVenta() {
       errorVenta.hidden = false;
       return null;
     }
+    if (esValorLibre(valorSelect)) {
+      items.push({
+        tipo: "libre",
+        refId: null,
+        nombreSnapshot: textoDeValorLibre(valorSelect),
+        cantidad,
+        precioUnitario,
+        subtotal: round2(cantidad * precioUnitario)
+      });
+      continue;
+    }
     const [tipo, refId] = valorSelect.split(":");
     items.push({
       tipo,
@@ -545,6 +573,7 @@ async function calcularDeltasDeItems(tx, items, composicionesCache) {
   const deltaProductos = {};
   const deltaElementos = {};
   for (const it of items) {
+    if (it.tipo === "libre") continue; // texto libre: no mueve stock
     if (it.tipo === "producto") {
       deltaProductos[it.refId] = (deltaProductos[it.refId] || 0) + it.cantidad;
     } else {
@@ -718,7 +747,7 @@ const btnImprimirRemito = document.getElementById("btn-imprimir-remito");
 function construirFilasRemito(items) {
   const filas = [];
   items.forEach((it) => {
-    if (it.tipo === "producto") {
+    if (it.tipo === "producto" || it.tipo === "libre") {
       filas.push({ producto: it.nombreSnapshot, descripcion: "", cantidad: formatoNumero.format(it.cantidad) });
       return;
     }

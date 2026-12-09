@@ -625,6 +625,79 @@ button {
   margin: 0;
 }
 
+/* Buscador de ítems (reemplaza al desplegable en Ventas y Presupuestos) */
+.linea-venta .buscador-item {
+  flex: 2 1 300px;
+  position: relative;
+  min-width: 0;
+}
+
+.buscador-item .buscador-item-input {
+  width: 100%;
+  margin: 0;
+}
+
+.buscador-item .buscador-item-input.buscador-item-libre {
+  font-style: italic;
+}
+
+.buscador-item-lista {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+}
+
+.buscador-item-grupo {
+  padding: 6px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.buscador-item-opcion {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.buscador-item-opcion.activa,
+.buscador-item-opcion:hover {
+  background: #fdf1e7;
+}
+
+.buscador-item-opcion.es-libre {
+  border-top: 1px solid var(--border);
+  color: var(--accent-dark);
+}
+
+.buscador-item-detalle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.buscador-item-vacio {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
 .linea-venta .linea-venta-cantidad,
 .linea-venta .linea-venta-precio {
   flex: 1 1 90px;

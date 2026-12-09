@@ -1,5 +1,13 @@
 import { db, auth } from "./firebase-config.js";
 import {
+  crearBuscadorItems,
+  establecerItem,
+  reemplazarOpciones,
+  valorDeItemGuardado,
+  esValorLibre,
+  textoDeValorLibre
+} from "./buscador-items.js";
+import {
   collection,
   updateDoc,
   deleteDoc,
@@ -80,6 +88,7 @@ onSnapshot(query(materiasPrimasRef, orderBy("nombre")), (snapshot) => {
 });
 
 function nombreDeItem(tipo, refId) {
+  if (tipo === "libre") return decodeURIComponent(refId || "");
   if (tipo === "modulo") {
     const m = modulosCache.find((x) => x.id === refId);
     return m ? m.nombre : "(conjunto eliminado)";
@@ -88,6 +97,7 @@ function nombreDeItem(tipo, refId) {
   return p ? p.nombre : "(producto eliminado)";
 }
 function precioSugeridoDeItem(tipo, refId) {
+  if (tipo === "libre") return "";
   const coleccion = tipo === "producto" ? productosCache : modulosCache;
   const item = coleccion.find((x) => x.id === refId);
   return item && item.precioVenta ? item.precioVenta : "";
@@ -106,10 +116,8 @@ function opcionesItems() {
   );
 }
 function refrescarSelectsLineasPresupuesto() {
-  document.querySelectorAll(".linea-presupuesto-item").forEach((select) => {
-    const valorPrevio = select.value;
-    select.innerHTML = opcionesItems();
-    select.value = valorPrevio;
+  document.querySelectorAll("select.linea-presupuesto-item").forEach((select) => {
+    reemplazarOpciones(select, opcionesItems());
   });
 }
 
@@ -236,7 +244,11 @@ function crearLineaPresupuesto(item = null) {
   const inputPrecio = fila.querySelector(".linea-venta-precio");
   const subtotalEl = fila.querySelector(".linea-venta-subtotal");
 
-  if (item) selectItem.value = `${item.tipo}:${item.refId}`;
+  // Buscador: se tipean las primeras letras y aparecen los productos y
+  // conjuntos; si lo escrito no está en la lista, se puede usar como
+  // ítem de texto libre (ej. "Estantería a medida 2,40 m").
+  crearBuscadorItems(selectItem, { permitirTextoLibre: true });
+  if (item) establecerItem(selectItem, valorDeItemGuardado(item));
 
   function actualizarSubtotal() {
     const cantidad = parseFloat(inputCantidad.value) || 0;
@@ -323,9 +335,20 @@ function leerLineasPresupuesto() {
     const cantidad = parseFloat(fila.querySelector(".linea-venta-cantidad").value);
     const precioUnitario = parseFloat(fila.querySelector(".linea-venta-precio").value);
     if (!valorSelect || !(cantidad > 0) || !(precioUnitario >= 0)) {
-      errorPresupuesto.textContent = "Completá el producto/conjunto, la cantidad y el precio en cada línea (o quitá la línea).";
+      errorPresupuesto.textContent = "Completá el ítem, la cantidad y el precio en cada línea (o quitá la línea).";
       errorPresupuesto.hidden = false;
       return null;
+    }
+    if (esValorLibre(valorSelect)) {
+      items.push({
+        tipo: "libre",
+        refId: null,
+        nombreSnapshot: textoDeValorLibre(valorSelect),
+        cantidad,
+        precioUnitario,
+        subtotal: round2(cantidad * precioUnitario)
+      });
+      continue;
     }
     const [tipo, refId] = valorSelect.split(":");
     items.push({
@@ -551,6 +574,7 @@ async function convertirPresupuestoEnVenta(presupuesto, { fecha, medioPago, fact
     const deltaElementos = {};
 
     for (const it of items) {
+      if (it.tipo === "libre") continue; // texto libre: no mueve stock
       if (it.tipo === "producto") {
         deltaProductos[it.refId] = (deltaProductos[it.refId] || 0) + it.cantidad;
       } else {
@@ -636,6 +660,7 @@ async function revertirPresupuesto(presupuesto) {
     const deltaElementos = {};
 
     for (const it of items) {
+      if (it.tipo === "libre") continue; // texto libre: no mueve stock
       if (it.tipo === "producto") {
         deltaProductos[it.refId] = (deltaProductos[it.refId] || 0) + it.cantidad;
       } else {
