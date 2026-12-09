@@ -1166,9 +1166,24 @@
 
   <!-- Modal: receta de un producto -->
   <div id="modal-receta" class="modal-overlay" hidden>
-    <div class="modal-tarjeta modal-tarjeta-ancha">
+    <div class="modal-tarjeta modal-tarjeta-ancha modal-area-contenido">
       <h3 id="titulo-modal-receta">Receta</h3>
-      <p class="ayuda-modal">Elementos que consume una unidad de este producto.</p>
+
+      <div class="asistente-receta" id="receta-asistente">
+        <div class="asistente-receta-cabecera">
+          <strong>✨ Armar la receta con Claude</strong>
+          <span>Contá con tus palabras cómo se fabrica (cuántas piezas salen de una chapa, para cuántas alcanza un tarro de pintura, qué tornillos lleva…) y Claude calcula cuánto consume cada unidad.</span>
+        </div>
+        <div class="asistente-receta-conversacion" id="receta-ia-conversacion" hidden></div>
+        <textarea id="receta-ia-texto" rows="3" placeholder="Ej: de una chapa #20 de 1x2 m salen 6 estantes. Un tarro de pintura de 20 L alcanza para 500 estantes. Cada estante lleva 4 tornillos."></textarea>
+        <div class="asistente-receta-acciones">
+          <button type="button" id="btn-receta-ia-reiniciar" class="boton-secundario boton-chico" hidden>Empezar de nuevo</button>
+          <button type="button" id="btn-receta-ia-calcular" class="boton-primario boton-chico">Calcular receta</button>
+        </div>
+        <div class="asistente-receta-resultado" id="receta-ia-resultado" hidden></div>
+      </div>
+
+      <p class="ayuda-modal ayuda-receta">Receta: elementos que consume <strong>una unidad</strong> de este producto. Podés cargarla a mano o con Claude, y siempre corregirla antes de guardar.</p>
       <div id="receta-filas"></div>
       <button type="button" id="btn-agregar-fila-receta" class="boton-secundario boton-chico boton-agregar-fila">
         + Agregar elemento a la receta

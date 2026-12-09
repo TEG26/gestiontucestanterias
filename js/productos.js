@@ -11,6 +11,9 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
+import { proponerReceta } from "./ia-recetas.js";
+import { hayClaveIA } from "./ia-claude.js";
+
 const productosRef = collection(db, "productos");
 const materiasPrimasRef = collection(db, "materiasPrimas");
 
@@ -245,7 +248,7 @@ const btnGuardarReceta = document.getElementById("btn-guardar-receta");
 
 let productoRecetaActualId = null;
 
-function crearFilaReceta(materiaId = "", cantidad = "") {
+function crearFilaReceta(materiaId = "", cantidad = "", nota = "") {
   const fila = document.createElement("div");
   fila.className = "fila-receta";
   fila.innerHTML = `
@@ -253,7 +256,14 @@ function crearFilaReceta(materiaId = "", cantidad = "") {
     <input type="number" class="receta-cantidad" min="0.0001" step="any" placeholder="Cantidad" value="${cantidad}" />
     <button type="button" class="boton-quitar-fila" title="Quitar">×</button>
   `;
-  if (materiaId) fila.querySelector(".receta-elemento").value = materiaId;
+  if (nota) {
+    const div = document.createElement("div");
+    div.className = "fila-receta-nota" + (materiaId ? "" : " falta-elemento");
+    div.textContent = nota;
+    fila.appendChild(div);
+    fila.querySelector(".receta-elemento").addEventListener("change", () => div.classList.remove("falta-elemento"));
+  }
+  if (materiaId && materialesCache.some((m) => m.id === materiaId)) fila.querySelector(".receta-elemento").value = materiaId;
   fila.querySelector(".boton-quitar-fila").addEventListener("click", () => fila.remove());
   return fila;
 }
@@ -273,6 +283,7 @@ function abrirModalReceta(productoId) {
 
   const receta = producto.receta && producto.receta.length > 0 ? producto.receta : [{ materiaId: "", cantidadPorUnidad: "" }];
   receta.forEach((r) => recetaFilas.appendChild(crearFilaReceta(r.materiaId, r.cantidadPorUnidad)));
+  reiniciarAsistenteReceta();
 
   abrirModal(modalReceta);
 }
@@ -388,4 +399,174 @@ function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";
   return div.innerHTML;
+}
+
+// =====================================================================
+// Asistente de recetas con Claude
+// =====================================================================
+
+const iaConversacionEl = document.getElementById("receta-ia-conversacion");
+const iaTexto = document.getElementById("receta-ia-texto");
+const btnIaCalcular = document.getElementById("btn-receta-ia-calcular");
+const btnIaReiniciar = document.getElementById("btn-receta-ia-reiniciar");
+const iaResultado = document.getElementById("receta-ia-resultado");
+
+const PLACEHOLDER_INICIAL = iaTexto.placeholder;
+let conversacionIA = []; // [{ rol: "persona" | "claude", texto }]
+let propuestaIA = null;
+
+const formatoCantidad = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 4 });
+
+function reiniciarAsistenteReceta() {
+  conversacionIA = [];
+  propuestaIA = null;
+  iaTexto.value = "";
+  iaTexto.placeholder = PLACEHOLDER_INICIAL;
+  btnIaCalcular.textContent = "Calcular receta";
+  btnIaReiniciar.hidden = true;
+  iaConversacionEl.hidden = true;
+  iaConversacionEl.innerHTML = "";
+  iaResultado.hidden = true;
+  iaResultado.innerHTML = "";
+  iaResultado.className = "asistente-receta-resultado";
+}
+
+function dibujarConversacion() {
+  iaConversacionEl.innerHTML = conversacionIA
+    .map((t) => {
+      if (t.rol === "persona") {
+        return `<div class="turno-ia persona"><span class="quien">Vos</span>${escapeHtml(t.texto)}</div>`;
+      }
+      return `<div class="turno-ia claude"><span class="quien">Claude pregunta</span>${t.html}</div>`;
+    })
+    .join("");
+  iaConversacionEl.hidden = conversacionIA.length === 0;
+}
+
+function mostrarResultadoIA(html, error = false) {
+  iaResultado.innerHTML = html;
+  iaResultado.className = "asistente-receta-resultado" + (error ? " error" : "");
+  iaResultado.hidden = !html;
+}
+
+function recetaParaContexto(receta) {
+  return (receta || [])
+    .map((r) => {
+      const m = materialesCache.find((x) => x.id === r.materiaId);
+      return m ? { nombre: m.nombre, unidad: m.unidad, cantidad: r.cantidadPorUnidad } : null;
+    })
+    .filter(Boolean);
+}
+
+btnIaReiniciar.addEventListener("click", reiniciarAsistenteReceta);
+
+btnIaCalcular.addEventListener("click", async () => {
+  const texto = iaTexto.value.trim();
+  if (!texto) {
+    mostrarResultadoIA(
+      conversacionIA.length ? "Escribí tu respuesta a las preguntas de Claude." : "Contá primero cómo se fabrica el producto.",
+      true
+    );
+    iaTexto.focus();
+    return;
+  }
+  if (!hayClaveIA()) {
+    mostrarResultadoIA("Para usar el asistente falta cargar la clave de IA en el menú «Datos y configuración».", true);
+    return;
+  }
+
+  const producto = productosCache.find((p) => p.id === productoRecetaActualId);
+  conversacionIA.push({ rol: "persona", texto });
+  iaTexto.value = "";
+  dibujarConversacion();
+  btnIaReiniciar.hidden = false;
+  btnIaCalcular.disabled = true;
+  btnIaCalcular.textContent = "Calculando…";
+  mostrarResultadoIA("Claude está calculando la receta…");
+
+  try {
+    const r = await proponerReceta({
+      producto: producto ? producto.nombre : "",
+      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad })),
+      recetaActual: recetaParaContexto(producto?.receta),
+      recetasReferencia: productosCache
+        .filter((p) => p.id !== productoRecetaActualId && p.receta && p.receta.length)
+        .slice(0, 30)
+        .map((p) => ({ producto: p.nombre, receta: recetaParaContexto(p.receta) })),
+      conversacion: conversacionIA.map((t) => ({ rol: t.rol, texto: t.texto }))
+    });
+
+    if (r.estado === "preguntas" && (r.preguntas || []).length) {
+      conversacionIA.push({
+        rol: "claude",
+        texto: r.preguntas.join(" / "),
+        html: `${r.resumen ? escapeHtml(r.resumen) : "Para calcularla bien necesito saber:"}<ul>${r.preguntas
+          .map((q) => `<li>${escapeHtml(q)}</li>`)
+          .join("")}</ul>`
+      });
+      dibujarConversacion();
+      mostrarResultadoIA("");
+      iaTexto.placeholder = "Respondé acá las preguntas de Claude…";
+      btnIaCalcular.textContent = "Responder";
+      iaTexto.focus();
+      return;
+    }
+
+    propuestaIA = (r.renglones || []).map((x) => ({
+      ...x,
+      elemento_id: x.elemento_id && materialesCache.some((m) => m.id === x.elemento_id) ? x.elemento_id : null
+    }));
+    if (propuestaIA.length === 0) {
+      mostrarResultadoIA("Claude no pudo armar una receta con esa descripción. Probá contando un poco más.", true);
+      btnIaCalcular.textContent = "Calcular receta";
+      return;
+    }
+    const faltan = propuestaIA.filter((x) => !x.elemento_id);
+    mostrarResultadoIA(
+      `<strong>Receta propuesta por unidad de ${escapeHtml(producto ? producto.nombre : "producto")}</strong>` +
+        (r.resumen ? `<p>${escapeHtml(r.resumen)}</p>` : "") +
+        `<table><thead><tr><th>Elemento</th><th>Por unidad</th><th>Cálculo</th></tr></thead><tbody>${propuestaIA
+          .map(
+            (x) => `<tr>
+              <td>${x.elemento_id ? escapeHtml(x.elemento_nombre) : `<span class="falta">${escapeHtml(x.elemento_nombre)} — no está cargado</span>`}</td>
+              <td class="num">${formatoCantidad.format(x.cantidad_por_unidad)} ${escapeHtml(x.unidad || "")}</td>
+              <td>${escapeHtml(x.calculo || "")}</td>
+            </tr>`
+          )
+          .join("")}</tbody></table>` +
+        ((r.supuestos || []).length
+          ? `<div><strong>Supuestos a confirmar:</strong><ul>${r.supuestos.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul></div>`
+          : "") +
+        (faltan.length
+          ? `<p class="falta">${faltan.length} elemento(s) no están cargados en Stock: crealos con «+ Nuevo elemento» y elegilos en la receta, o quitá esa fila.</p>`
+          : "") +
+        `<p>Si algo no es así, escribilo abajo y volvé a calcular. Si está bien, tocá «Usar esta receta» y después «Guardar receta».</p>
+        <div class="acciones-resultado"><button type="button" id="btn-receta-ia-usar" class="boton-primario boton-chico">Usar esta receta</button></div>`
+    );
+    iaTexto.placeholder = "¿Algo para corregir? Ej: en realidad salen 5 estantes por chapa.";
+    btnIaCalcular.textContent = "Recalcular";
+    document.getElementById("btn-receta-ia-usar").addEventListener("click", usarPropuestaIA);
+  } catch (error) {
+    console.error(error);
+    conversacionIA.pop(); // permite reintentar con el mismo texto
+    iaTexto.value = texto;
+    dibujarConversacion();
+    mostrarResultadoIA(escapeHtml(error.message || "No se pudo calcular la receta."), true);
+    btnIaCalcular.textContent = conversacionIA.length ? "Responder" : "Calcular receta";
+  } finally {
+    btnIaCalcular.disabled = false;
+  }
+});
+
+function usarPropuestaIA() {
+  if (!propuestaIA) return;
+  recetaFilas.innerHTML = "";
+  propuestaIA.forEach((x) => {
+    const nota = x.elemento_id
+      ? `Claude: ${x.calculo || ""}`
+      : `«${x.elemento_nombre}» no está cargado en Stock → crealo o elegí otro elemento (${x.calculo || ""})`;
+    recetaFilas.appendChild(crearFilaReceta(x.elemento_id || "", Number(Number(x.cantidad_por_unidad).toPrecision(4)), nota));
+  });
+  mostrarResultadoIA("✓ Receta cargada abajo. Revisala y tocá «Guardar receta».");
+  recetaFilas.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

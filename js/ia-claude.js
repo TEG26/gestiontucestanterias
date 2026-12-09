@@ -240,6 +240,23 @@ Elementos ya cargados (id | nombre | unidad):
 ${elementos.map((e) => `${e.id} | ${e.nombre} | ${e.unidad || "-"}`).join("\n") || "(ninguno)"}`;
 }
 
+// Pedido genérico que obliga a Claude a responder con una herramienta
+// (datos estructurados). `contenido` es el array de bloques del mensaje.
+export async function pedirConHerramienta(contenido, herramienta, { maxTokens = 4000 } = {}) {
+  const datos = await llamarClaude({
+    max_tokens: maxTokens,
+    tools: [herramienta],
+    tool_choice: { type: "tool", name: herramienta.name },
+    messages: [{ role: "user", content: contenido }]
+  });
+  if (datos.stop_reason === "max_tokens") {
+    throw new ErrorIA("La respuesta quedó incompleta. Probá con una descripción más corta.", "LARGA");
+  }
+  const uso = (datos.content || []).find((b) => b.type === "tool_use");
+  if (!uso || !uso.input) throw new ErrorIA("Claude no devolvió una respuesta válida. Probá de nuevo.", "SIN_DATOS");
+  return uso.input;
+}
+
 export async function leerFacturaCompra(archivo, { empresa, proveedores, elementos }) {
   const bloque = await bloqueDeArchivo(archivo);
   const datos = await llamarClaude({
