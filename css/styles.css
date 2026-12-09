@@ -1768,3 +1768,170 @@ button {
     width: 90px;
   }
 }
+
+/* ---------- Elemento: tipo chapa con medidas ---------- */
+.modal-tarjeta.modal-elemento {
+  max-width: 560px;
+}
+
+.selector-tipo-elemento {
+  display: flex;
+  gap: 0;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+}
+
+.modal-tarjeta .selector-tipo-elemento label {
+  flex: 1;
+  margin: 0;
+  cursor: pointer;
+}
+
+.modal-tarjeta .selector-tipo-elemento input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.selector-tipo-elemento span {
+  display: block;
+  text-align: center;
+  padding: 9px 10px;
+  font-size: 14px;
+  color: var(--text-muted);
+  background: var(--surface);
+}
+
+.selector-tipo-elemento input:checked + span {
+  background: var(--steel);
+  color: #fff;
+  font-weight: 600;
+}
+
+.selector-tipo-elemento input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bloque-chapa {
+  display: grid;
+  grid-template-columns: 1fr 230px;
+  gap: 4px 20px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+
+.bloque-chapa[hidden] {
+  display: none;
+}
+
+.bloque-chapa-dibujo {
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.bloque-chapa-dibujo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#chapa-dibujo .cara {
+  fill: #c9ced4;
+  stroke: var(--steel);
+  stroke-width: 1.5;
+}
+
+#chapa-dibujo .canto {
+  fill: var(--steel);
+}
+
+#chapa-dibujo .cota {
+  stroke: var(--accent-dark);
+  stroke-width: 1.2;
+}
+
+#chapa-dibujo .punta {
+  fill: var(--accent-dark);
+}
+
+#chapa-dibujo .auxiliar {
+  stroke: var(--text-muted);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+
+#chapa-dibujo .guia {
+  stroke: var(--text);
+  stroke-width: 0.9;
+}
+
+#chapa-dibujo .texto-cota {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--accent-dark);
+}
+
+#chapa-dibujo .texto-calibre {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.bloque-chapa-resumen {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 4px 0 10px;
+}
+
+.aviso-unidad-chapa {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  margin: -4px 0 14px;
+  border-left: 3px solid var(--steel);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.aviso-unidad-chapa.bloqueada {
+  border-left-color: var(--accent);
+  background: #fdf1e7;
+  color: var(--accent-dark);
+}
+
+.detalle-chapa {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+#campo-unidad[hidden] {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .bloque-chapa {
+    grid-template-columns: 1fr;
+  }
+  .bloque-chapa-dibujo {
+    order: -1;
+    max-width: 260px;
+    margin: 0 auto 8px;
+  }
+}
+
+#chapa-dibujo .punto-guia {
+  fill: var(--text);
+}
+
+.modal-elemento .modal-acciones button {
+  flex: 1 1 0;
+}

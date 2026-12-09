@@ -227,6 +227,7 @@ Reglas:
 - proveedor_id_existente: usá el id de la lista de proveedores solo si es claramente el mismo (mismo CUIT, o mismo nombre). Si no, null.
 - elemento_id: elegí de la lista de elementos el que corresponde a cada renglón. Si no estás seguro, null (la persona lo elige después). No fuerces coincidencias.
 - cantidad: si el renglón corresponde a un elemento y la conversión a la unidad del elemento es inequívoca (por ejemplo 2 chapas de 1x2 m = 4 m² si el elemento se mide en m²), convertí y explicalo en "nota". Si no es inequívoca, dejá la cantidad como figura y explicalo en "nota".
+- Chapas: si el elemento es una CHAPA y su unidad es «unidad», la cantidad es la cantidad de chapas enteras. Si la factura la expresa en m², convertí con la superficie de cada chapa; si la expresa en kg y no figura el peso por chapa, NO lo estimes: dejá la cantidad como figura y avisalo en "nota". Si las medidas o el calibre de la factura no coinciden con los de la chapa cargada, no la asocies (elemento_id = null).
 - Importes: números sin separadores de miles (1234.56). Si hay descuentos o bonificaciones generales, repartilos proporcionalmente en los renglones para que la suma coincida con el total, y avisalo en observaciones.
 - importe_linea_sin_iva: completalo siempre que la factura discrimine IVA (tipo A o M). importe_linea_final: completalo siempre.
 - Percepciones (IIBB, IVA, ganancias), impuestos internos, fletes o recargos que no sean un elemento: NO los incluyas como renglón; mencionalos en observaciones con su importe.
@@ -236,8 +237,8 @@ Reglas:
 Proveedores ya cargados (id | nombre | cuit):
 ${proveedores.map((p) => `${p.id} | ${p.nombre} | ${p.cuit || "-"}`).join("\n") || "(ninguno)"}
 
-Elementos ya cargados (id | nombre | unidad):
-${elementos.map((e) => `${e.id} | ${e.nombre} | ${e.unidad || "-"}`).join("\n") || "(ninguno)"}`;
+Elementos ya cargados (id | nombre | unidad | medidas si es chapa):
+${elementos.map((e) => `${e.id} | ${e.nombre} | ${e.unidad || "-"}${e.detalle ? ` | ${e.detalle}` : ""}`).join("\n") || "(ninguno)"}`;
 }
 
 // Pedido genérico que obliga a Claude a responder con una herramienta

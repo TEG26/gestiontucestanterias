@@ -13,6 +13,7 @@ import {
 
 import { proponerReceta } from "./ia-recetas.js";
 import { hayClaveIA } from "./ia-claude.js";
+import { detalleParaIA } from "./elementos-util.js";
 
 const productosRef = collection(db, "productos");
 const materiasPrimasRef = collection(db, "materiasPrimas");
@@ -487,7 +488,7 @@ btnIaCalcular.addEventListener("click", async () => {
   try {
     const r = await proponerReceta({
       producto: producto ? producto.nombre : "",
-      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad })),
+      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad, detalle: detalleParaIA(m) })),
       recetaActual: recetaParaContexto(producto?.receta),
       recetasReferencia: productosCache
         .filter((p) => p.id !== productoRecetaActualId && p.receta && p.receta.length)

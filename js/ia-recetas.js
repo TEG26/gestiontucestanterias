@@ -57,6 +57,7 @@ Quien te escribe NO es técnico: explica en sus palabras rendimientos prácticos
 
 Reglas de cálculo:
 - Usá SIEMPRE la unidad del elemento de la lista. Convertí lo que diga la persona a esa unidad (ej.: si la chapa se mide en m² y de una chapa de 1x2 m salen 6 estantes → 2 m² ÷ 6 = 0,3333 m² por estante; si se mide por unidad de chapa → 1 ÷ 6 = 0,1667).
+- Chapas: las que figuran como CHAPA tienen sus medidas reales. Si se miden por «unidad», el consumo es en chapas enteras: piezas por chapa = N → consumo = 1 ÷ N chapa. Si la persona da la medida de la pieza (desarrollo) en vez del rendimiento, podés calcular cuántas piezas entran en la chapa con sus medidas A × B solo si el acomodo es claro (cortes rectos, sin dudas); mostrá la cuenta en «calculo» y anotalo en «supuestos» para que lo confirme. Si hay dudas sobre el acomodo, preguntá cuántas salen por chapa.
 - Los rendimientos que da la persona ya incluyen el recorte/desperdicio normal: NO agregues porcentajes de desperdicio extra salvo que te los pida. Las pérdidas reales las mide el sistema aparte (producción teórica vs. real).
 - Si para convertir hace falta un dato que no te dieron y no se puede deducir con seguridad (ej.: litros → kg de pintura, medida de la chapa, cuántos tornillos lleva), pedilo en «preguntas» (estado = «preguntas»). No inventes datos. Si el dato es estándar y seguro (ej.: una chapa de 1x2 m tiene 2 m²), usalo y anotalo en «calculo».
 - Si la persona menciona un material que no está en la lista, devolvelo con elemento_id = null y el nombre sugerido.
@@ -64,8 +65,8 @@ Reglas de cálculo:
 - Redondeá cantidad_por_unidad a 4 decimales significativos como máximo.
 - Escribí todo en español rioplatense simple.
 
-Elementos cargados (id | nombre | unidad):
-${elementos.map((e) => `${e.id} | ${e.nombre} | ${e.unidad || "-"}`).join("\n") || "(ninguno)"}
+Elementos cargados (id | nombre | unidad | medidas si es chapa):
+${elementos.map((e) => `${e.id} | ${e.nombre} | ${e.unidad || "-"}${e.detalle ? ` | ${e.detalle}` : ""}`).join("\n") || "(ninguno)"}
 
 ${recetaActual.length ? `Receta actual de este producto (puede estar incompleta o mal): ${fmtReceta(recetaActual)}\n` : ""}${
     recetasReferencia.length

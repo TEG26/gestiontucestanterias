@@ -1025,15 +1025,41 @@
 
   <!-- Modal: nuevo/editar elemento -->
   <div id="modal-nueva-materia" class="modal-overlay" hidden>
-    <form id="form-nueva-materia" class="modal-tarjeta">
+    <form id="form-nueva-materia" class="modal-tarjeta modal-tarjeta-ancha modal-elemento">
       <h3 id="titulo-modal-materia">Nuevo elemento</h3>
+      <div class="selector-tipo-elemento" role="radiogroup" aria-label="Tipo de elemento">
+        <label><input type="radio" name="tipo-elemento" value="general" checked /> <span>Elemento general</span></label>
+        <label><input type="radio" name="tipo-elemento" value="chapa" /> <span>Chapa</span></label>
+      </div>
+
+      <div id="bloque-chapa" class="bloque-chapa" hidden>
+        <div class="bloque-chapa-campos">
+          <label>
+            Longitud A (m)
+            <input type="number" id="chapa-lado-a" min="0.01" step="any" placeholder="Ej: 1" />
+          </label>
+          <label>
+            Longitud B (m)
+            <input type="number" id="chapa-lado-b" min="0.01" step="any" placeholder="Ej: 2" />
+          </label>
+          <label>
+            Calibre (n.º de chapa)
+            <input type="text" id="chapa-calibre" inputmode="numeric" placeholder="Ej: 22" />
+          </label>
+        </div>
+        <figure class="bloque-chapa-dibujo">
+          <svg id="chapa-dibujo" viewBox="0 0 230 210" role="img" aria-label="Esquema de la chapa con sus medidas"></svg>
+        </figure>
+        <p class="bloque-chapa-resumen" id="chapa-resumen"></p>
+      </div>
+
       <label>
         Nombre
-        <input type="text" id="nueva-materia-nombre" placeholder="Ej: Chapa #22 1x2m" required />
+        <input type="text" id="nueva-materia-nombre" placeholder="Ej: Pintura en polvo negra" required />
       </label>
-      <label>
+      <label id="campo-unidad">
         Unidad de medida
-        <input type="text" id="nueva-materia-unidad" placeholder="Ej: m2, kg, unidad" list="lista-unidades" required />
+        <input type="text" id="nueva-materia-unidad" placeholder="Ej: m2, kg, unidad" list="lista-unidades" />
         <datalist id="lista-unidades">
           <option value="unidad"></option>
           <option value="m2"></option>
@@ -1042,6 +1068,7 @@
           <option value="l"></option>
         </datalist>
       </label>
+      <p class="aviso-unidad-chapa" id="aviso-unidad-chapa" hidden></p>
       <p class="error-form" id="error-nueva-materia" hidden></p>
       <div class="modal-acciones">
         <button type="button" class="boton-secundario boton-chico" data-cerrar-modal="modal-nueva-materia">Cancelar</button>

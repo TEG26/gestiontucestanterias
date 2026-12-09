@@ -10,8 +10,17 @@ import {
   query,
   orderBy,
   limit,
+  getDocs,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import {
+  esChapa,
+  formatoMetros,
+  resumenChapa,
+  detalleParaIA,
+  nombreSugeridoChapa,
+  medidasDesdeNombre
+} from "./elementos-util.js";
 
 import { obtenerConfig } from "./config-app.js";
 import { leerFacturaCompra, hayClaveIA } from "./ia-claude.js";
@@ -61,7 +70,9 @@ function renderTablaMateriales() {
     .map(
       (m) => `
       <tr>
-        <td>${escapeHtml(m.nombre)}</td>
+        <td>${escapeHtml(m.nombre)}${
+          esChapa(m) ? `<span class="detalle-chapa">${escapeHtml(resumenChapa(m))}</span>` : ""
+        }</td>
         <td>${escapeHtml(m.unidad)}</td>
         <td class="col-numero">${formatoNumero.format(m.stockActual || 0)}</td>
         <td class="col-numero">${m.ultimoCostoNeto ? formatoMoneda.format(m.ultimoCostoNeto) : "—"}</td>
@@ -107,6 +118,10 @@ function nombreMaterial(materiaId) {
 }
 
 // ---------- Modal: nuevo/editar elemento ----------
+// Un elemento puede ser "general" (pintura, tornillos…) o "chapa". Las
+// chapas guardan sus medidas (lado A, lado B en metros y calibre) y se
+// cargan por unidad (chapa entera), así el sistema y Claude saben el
+// tamaño real de cada chapa para calcular rendimientos.
 
 const modalNuevaMateria = document.getElementById("modal-nueva-materia");
 const formNuevaMateria = document.getElementById("form-nueva-materia");
@@ -115,19 +130,163 @@ const inputNuevaMateriaNombre = document.getElementById("nueva-materia-nombre");
 const inputNuevaMateriaUnidad = document.getElementById("nueva-materia-unidad");
 const tituloModalMateria = document.getElementById("titulo-modal-materia");
 const btnGuardarMateria = document.getElementById("btn-guardar-materia");
+const radiosTipoElemento = Array.from(document.querySelectorAll('input[name="tipo-elemento"]'));
+const bloqueChapa = document.getElementById("bloque-chapa");
+const campoUnidad = document.getElementById("campo-unidad");
+const avisoUnidadChapa = document.getElementById("aviso-unidad-chapa");
+const inputLadoA = document.getElementById("chapa-lado-a");
+const inputLadoB = document.getElementById("chapa-lado-b");
+const inputCalibre = document.getElementById("chapa-calibre");
+const svgChapa = document.getElementById("chapa-dibujo");
+const resumenChapaEl = document.getElementById("chapa-resumen");
+
+const UNIDAD_CHAPA = "unidad";
 
 let editandoMateriaId = null;
+let ultimoNombreSugerido = "";
+// Si el elemento que se edita ya tiene movimientos en otra unidad
+// (stock, compras o recetas), la unidad NO se cambia para no mezclar
+// cantidades viejas con nuevas: se guardan solo las medidas.
+let unidadBloqueada = null; // string con la unidad a mantener, o null
+
+function tipoElegido() {
+  return (radiosTipoElemento.find((r) => r.checked) || {}).value || "general";
+}
+
+function setTipo(tipo) {
+  radiosTipoElemento.forEach((r) => (r.checked = r.value === tipo));
+  actualizarVistaTipo();
+}
+
+function esUnidadPorPieza(unidad) {
+  return /^(u|un|unid|unidad|unidades|chapa|chapas)\.?$/i.test((unidad || "").trim());
+}
+
+function leerMedidasChapa() {
+  return {
+    ladoA: parseFloat(inputLadoA.value),
+    ladoB: parseFloat(inputLadoB.value),
+    calibre: inputCalibre.value.replace(/#/g, "").trim()
+  };
+}
+
+function actualizarVistaTipo() {
+  const chapa = tipoElegido() === "chapa";
+  bloqueChapa.hidden = !chapa;
+  campoUnidad.hidden = chapa;
+  inputNuevaMateriaNombre.placeholder = chapa ? "Se completa solo con las medidas" : "Ej: Pintura en polvo negra";
+  if (chapa) {
+    avisoUnidadChapa.hidden = false;
+    avisoUnidadChapa.innerHTML = unidadBloqueada
+      ? `Este elemento ya tiene movimientos (stock, compras o recetas) medidos en <strong>${escapeHtml(
+          unidadBloqueada
+        )}</strong>: se guardan las medidas pero la unidad se mantiene, para no mezclar cantidades. Si querés manejarla por chapa entera, creá un elemento nuevo de tipo chapa.`
+      : "Las chapas se cargan <strong>por unidad</strong> (chapa entera). Las medidas le sirven al sistema para calcular rendimientos.";
+    avisoUnidadChapa.className = "aviso-unidad-chapa" + (unidadBloqueada ? " bloqueada" : "");
+    actualizarChapa();
+  } else {
+    avisoUnidadChapa.hidden = true;
+  }
+}
+
+// Dibujo de la chapa: rectángulo proporcional a A×B, con cotas de A
+// (abajo) y B (a la derecha) y el espesor (calibre) señalado en el canto.
+function dibujarChapa({ ladoA, ladoB, calibre }) {
+  // Distribución: cota A arriba, cota B a la izquierda y el calibre
+  // (espesor) señalado desde el canto inferior derecho, abajo.
+  const A = ladoA > 0 ? ladoA : 1;
+  const B = ladoB > 0 ? ladoB : 2;
+  const relacion = Math.min(2.6, Math.max(0.4, A / B));
+  const maxW = 140, maxH = 116;
+  let w = maxW, h = maxW / relacion;
+  if (h > maxH) { h = maxH; w = maxH * relacion; }
+  const x0 = 50 + (maxW - w) / 2, y0 = 36 + (maxH - h) / 2;
+  const x1 = x0 + w, y1 = y0 + h;
+  const esp = 5; // canto (espesor) exagerado para que se vea
+  const textoA = ladoA > 0 ? `A = ${formatoMetros(ladoA)} m` : "A";
+  const textoB = ladoB > 0 ? `B = ${formatoMetros(ladoB)} m` : "B";
+  const textoCal = calibre ? `Calibre #${calibre}` : "Calibre";
+  const flecha = (xa, ya, xb, yb) =>
+    `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" class="cota" marker-start="url(#flecha)" marker-end="url(#flecha)"/>`;
+  const yCotaA = y0 - 12;
+  const xCotaB = x0 - 14;
+  const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  const cx = x1 + esp / 2, cy = y1 + esp / 2; // punto del canto
+  svgChapa.innerHTML = `
+    <defs>
+      <marker id="flecha" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,1 L9,5 L0,9 z" class="punta"/>
+      </marker>
+    </defs>
+    <polygon points="${x0},${y1} ${x1},${y1} ${x1 + esp},${y1 + esp} ${x0 + esp},${y1 + esp}" class="canto"/>
+    <polygon points="${x1},${y0} ${x1 + esp},${y0 + esp} ${x1 + esp},${y1 + esp} ${x1},${y1}" class="canto"/>
+    <rect x="${x0}" y="${y0}" width="${w}" height="${h}" class="cara"/>
+    <line x1="${x0}" y1="${y0 - 3}" x2="${x0}" y2="${yCotaA - 4}" class="auxiliar"/>
+    <line x1="${x1}" y1="${y0 - 3}" x2="${x1}" y2="${yCotaA - 4}" class="auxiliar"/>
+    ${flecha(x0, yCotaA, x1, yCotaA)}
+    <text x="${xm}" y="${yCotaA - 6}" text-anchor="middle" class="texto-cota">${escapeHtml(textoA)}</text>
+    <line x1="${x0 - 3}" y1="${y0}" x2="${xCotaB - 4}" y2="${y0}" class="auxiliar"/>
+    <line x1="${x0 - 3}" y1="${y1}" x2="${xCotaB - 4}" y2="${y1}" class="auxiliar"/>
+    ${flecha(xCotaB, y0, xCotaB, y1)}
+    <text x="${xCotaB - 6}" y="${ym}" text-anchor="middle" class="texto-cota" transform="rotate(-90 ${xCotaB - 6} ${ym})">${escapeHtml(textoB)}</text>
+    <circle cx="${cx}" cy="${cy}" r="2.2" class="punto-guia"/>
+    <polyline points="${cx},${cy} ${cx + 14},${y1 + esp + 22} 226,${y1 + esp + 22}" class="guia" fill="none"/>
+    <text x="226" y="${y1 + esp + 36}" text-anchor="end" class="texto-calibre">${escapeHtml(textoCal)} (espesor de la chapa)</text>
+  `;
+}
+
+function actualizarChapa() {
+  const medidas = leerMedidasChapa();
+  dibujarChapa(medidas);
+  const area = medidas.ladoA > 0 && medidas.ladoB > 0 ? medidas.ladoA * medidas.ladoB : null;
+  resumenChapaEl.textContent = area
+    ? `Superficie de cada chapa: ${formatoMetros(area)} m²`
+    : "Completá las dos medidas y el calibre.";
+  // Nombre automático mientras la persona no lo haya escrito a mano.
+  const sugerido = nombreSugeridoChapa(medidas.ladoA, medidas.ladoB, medidas.calibre);
+  const actual = inputNuevaMateriaNombre.value.trim();
+  if (sugerido && (!actual || actual === ultimoNombreSugerido)) {
+    inputNuevaMateriaNombre.value = sugerido;
+    ultimoNombreSugerido = sugerido;
+  }
+}
+
+radiosTipoElemento.forEach((r) => r.addEventListener("change", actualizarVistaTipo));
+[inputLadoA, inputLadoB, inputCalibre].forEach((el) => el.addEventListener("input", actualizarChapa));
+
+function limpiarCamposChapa() {
+  inputLadoA.value = "";
+  inputLadoB.value = "";
+  inputCalibre.value = "";
+}
 
 document.getElementById("btn-abrir-nueva-materia").addEventListener("click", () => {
   editandoMateriaId = null;
+  unidadBloqueada = null;
+  ultimoNombreSugerido = "";
   formNuevaMateria.reset();
+  limpiarCamposChapa();
   errorNuevaMateria.hidden = true;
   tituloModalMateria.textContent = "Nuevo elemento";
   btnGuardarMateria.textContent = "Crear";
+  setTipo("general");
   abrirModal(modalNuevaMateria);
 });
 
-tablaMaterialesBody.addEventListener("click", (e) => {
+// ¿El elemento ya se usa en alguna receta de producto o en un conjunto?
+async function elementoEnUso(materiaId) {
+  const [productos, modulos] = await Promise.all([
+    getDocs(collection(db, "productos")),
+    getDocs(collection(db, "modulos"))
+  ]);
+  const enReceta = productos.docs.some((d) => (d.data().receta || []).some((r) => r.materiaId === materiaId));
+  const enConjunto = modulos.docs.some((d) =>
+    (d.data().composicion || []).some((c) => c.tipo === "elemento" && c.refId === materiaId)
+  );
+  return enReceta || enConjunto;
+}
+
+tablaMaterialesBody.addEventListener("click", async (e) => {
   const idEditar = e.target.dataset.editarElemento;
   const idEliminar = e.target.dataset.eliminarElemento;
 
@@ -135,11 +294,27 @@ tablaMaterialesBody.addEventListener("click", (e) => {
     const material = materialesCache.find((m) => m.id === idEditar);
     if (!material) return;
     editandoMateriaId = idEditar;
+    ultimoNombreSugerido = "";
+    formNuevaMateria.reset();
     inputNuevaMateriaNombre.value = material.nombre;
     inputNuevaMateriaUnidad.value = material.unidad;
     errorNuevaMateria.hidden = true;
     tituloModalMateria.textContent = "Editar elemento";
     btnGuardarMateria.textContent = "Guardar cambios";
+
+    // Medidas: las guardadas o, si no hay, las que se puedan leer del nombre.
+    const medidas = esChapa(material) ? material.chapa : medidasDesdeNombre(material.nombre);
+    inputLadoA.value = medidas.ladoA ?? "";
+    inputLadoB.value = medidas.ladoB ?? "";
+    inputCalibre.value = medidas.calibre ?? "";
+
+    unidadBloqueada = null;
+    if (!esUnidadPorPieza(material.unidad)) {
+      const tieneMovimientos =
+        (material.stockActual || 0) !== 0 || !!material.ultimoCostoNeto || (await elementoEnUso(material.id).catch(() => true));
+      if (tieneMovimientos) unidadBloqueada = material.unidad;
+    }
+    setTipo(esChapa(material) ? "chapa" : "general");
     abrirModal(modalNuevaMateria);
   }
 
@@ -165,34 +340,49 @@ tablaMaterialesBody.addEventListener("click", (e) => {
 formNuevaMateria.addEventListener("submit", async (e) => {
   e.preventDefault();
   errorNuevaMateria.hidden = true;
-  const nombre = inputNuevaMateriaNombre.value.trim();
-  const unidad = inputNuevaMateriaUnidad.value.trim();
+  const mostrarError = (texto) => {
+    errorNuevaMateria.textContent = texto;
+    errorNuevaMateria.hidden = false;
+  };
 
-  if (!nombre || !unidad) return;
+  const tipo = tipoElegido();
+  const nombre = inputNuevaMateriaNombre.value.trim();
+  let unidad;
+  let chapa = null;
+
+  if (tipo === "chapa") {
+    const medidas = leerMedidasChapa();
+    if (!(medidas.ladoA > 0) || !(medidas.ladoB > 0)) return mostrarError("Ingresá las longitudes A y B de la chapa (en metros).");
+    if (!medidas.calibre) return mostrarError("Ingresá el calibre de la chapa (ej. 22).");
+    if (medidas.ladoA > 20 || medidas.ladoB > 20) {
+      return mostrarError("Las longitudes van en metros (ej. 1 y 2 para una chapa de 1x2 m). Revisá que no estén en cm o mm.");
+    }
+    chapa = { ladoA: medidas.ladoA, ladoB: medidas.ladoB, calibre: medidas.calibre };
+    unidad = unidadBloqueada || UNIDAD_CHAPA;
+  } else {
+    unidad = inputNuevaMateriaUnidad.value.trim();
+    if (!unidad) return mostrarError("Ingresá la unidad de medida.");
+  }
+  if (!nombre) return mostrarError("Ingresá el nombre del elemento.");
+
+  const datos = { nombre, unidad, tipo, chapa, actualizadoEn: serverTimestamp() };
 
   deshabilitarForm(formNuevaMateria, true);
   try {
     if (editandoMateriaId) {
-      await updateDoc(doc(materiasPrimasRef, editandoMateriaId), {
-        nombre,
-        unidad,
-        actualizadoEn: serverTimestamp()
-      });
+      await updateDoc(doc(materiasPrimasRef, editandoMateriaId), datos);
     } else {
       await addDoc(materiasPrimasRef, {
-        nombre,
-        unidad,
+        ...datos,
         stockActual: 0,
         activo: true,
-        creadoEn: serverTimestamp(),
-        actualizadoEn: serverTimestamp()
+        creadoEn: serverTimestamp()
       });
     }
     cerrarModal(modalNuevaMateria);
   } catch (error) {
     console.error(error);
-    errorNuevaMateria.textContent = "No se pudo guardar el elemento. Probá de nuevo.";
-    errorNuevaMateria.hidden = false;
+    mostrarError("No se pudo guardar el elemento. Probá de nuevo.");
   } finally {
     deshabilitarForm(formNuevaMateria, false);
   }
@@ -1055,7 +1245,7 @@ inputArchivoFactura.addEventListener("change", async () => {
     const resultado = await leerFacturaCompra(archivo, {
       empresa: { razonSocial: config.empresaRazonSocial, cuit: config.empresaCuit },
       proveedores: proveedoresCache.map((p) => ({ id: p.id, nombre: p.nombre, cuit: p.cuit || "" })),
-      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad }))
+      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad, detalle: detalleParaIA(m) }))
     });
     aplicarLecturaFactura(resultado);
   } catch (error) {
