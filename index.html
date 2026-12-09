@@ -60,6 +60,7 @@
         <li><button id="nav-presupuestos">Presupuestos</button></li>
         <li><button id="nav-egresos">Egresos</button></li>
         <li><button id="nav-balance">Balance</button></li>
+        <li><button id="nav-configuracion">Datos y configuración</button></li>
       </ul>
 
       <div class="app-usuario">
@@ -502,6 +503,87 @@
           <tr><td colspan="7" class="fila-vacia">Cargando...</td></tr>
         </tbody>
       </table>
+    </main>
+
+    <main class="app-contenido" id="panel-configuracion" hidden>
+      <div class="encabezado-seccion">
+        <div>
+          <h1>Datos y configuración</h1>
+          <p class="ayuda">
+            Datos generales del negocio y conexión con la inteligencia
+            artificial (Claude) que lee las facturas de compra.
+          </p>
+        </div>
+      </div>
+
+      <section class="tarjeta-config">
+        <h2>Inteligencia artificial (Claude)</h2>
+        <p class="ayuda-config">
+          Se usa para leer fotos o PDF de facturas en <strong>Stock → Registrar compra</strong>
+          y completar el formulario solo. La clave se crea en
+          <strong>console.anthropic.com → API Keys</strong> (empieza con <code>sk-ant-</code>);
+          cada factura leída consume crédito de esa cuenta.
+        </p>
+        <p class="estado-config" id="config-ia-estado">Cargando…</p>
+        <div class="grilla-config">
+          <label class="span-2">
+            Clave de API de Anthropic
+            <span class="campo-con-boton">
+              <input type="password" id="config-api-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" />
+              <button type="button" id="btn-ver-api-key" class="boton-secundario boton-chico">Mostrar</button>
+            </span>
+          </label>
+          <label>
+            Modelo
+            <select id="config-modelo"></select>
+          </label>
+        </div>
+        <p class="nota-config">
+          La clave queda guardada en la base de datos del negocio y solo la pueden
+          leer los usuarios autorizados. Se carga una sola vez y sirve en todas las
+          computadoras y celulares.
+        </p>
+        <p class="error-form" id="config-ia-error" hidden></p>
+        <p class="ok-form" id="config-ia-ok" hidden></p>
+        <div class="acciones-config">
+          <button type="button" id="btn-quitar-api-key" class="boton-secundario boton-chico">Quitar clave</button>
+          <button type="button" id="btn-probar-api-key" class="boton-secundario boton-chico">Probar conexión</button>
+          <button type="button" id="btn-guardar-ia" class="boton-primario boton-chico">Guardar</button>
+        </div>
+      </section>
+
+      <section class="tarjeta-config">
+        <h2>Datos de la empresa</h2>
+        <p class="ayuda-config">
+          Claude los usa para saber que la empresa es la <strong>compradora</strong> en cada
+          factura (y así no confundir al proveedor).
+        </p>
+        <div class="grilla-config">
+          <label class="span-2">
+            Razón social
+            <input type="text" id="config-razon-social" />
+          </label>
+          <label>
+            CUIT
+            <input type="text" id="config-cuit" placeholder="XX-XXXXXXXX-X" />
+          </label>
+        </div>
+        <p class="error-form" id="config-empresa-error" hidden></p>
+        <p class="ok-form" id="config-empresa-ok" hidden></p>
+        <div class="acciones-config">
+          <button type="button" id="btn-guardar-empresa" class="boton-primario boton-chico">Guardar</button>
+        </div>
+      </section>
+
+      <section class="tarjeta-config">
+        <h2>Usuarios con acceso</h2>
+        <p class="ayuda-config">
+          Solo estas cuentas de Google pueden entrar al sistema y ver los datos.
+          Para agregar o quitar una, pedíselo a quien mantiene la app (se cambia
+          en el código y en las reglas de seguridad de Firebase).
+        </p>
+        <ul class="lista-config" id="config-usuarios"></ul>
+      </section>
     </main>
 
     <main class="app-contenido" id="panel-balance" hidden>
@@ -994,6 +1076,17 @@
   <div id="modal-compra" class="modal-overlay" hidden>
     <div class="modal-tarjeta modal-tarjeta-ancha modal-area-contenido">
       <h3 id="titulo-modal-compra">Registrar compra</h3>
+      <div class="caja-factura-ia" id="compra-caja-ia">
+        <div class="caja-factura-ia-texto">
+          <strong>¿Tenés la factura?</strong>
+          <span>Subí una foto o el PDF y Claude completa el formulario por vos. Después revisás y registrás.</span>
+        </div>
+        <label class="boton-secundario boton-chico boton-subir-factura" id="btn-subir-factura">
+          📄 Cargar desde factura
+          <input type="file" id="compra-archivo-factura" accept="image/*,application/pdf" hidden />
+        </label>
+      </div>
+      <div class="estado-factura-ia" id="compra-estado-ia" hidden></div>
       <div class="modal-datos-grid grid-compra">
       <label>
         Fecha
@@ -1264,6 +1357,7 @@
   <script type="module" src="js/ventas.js"></script>
   <script type="module" src="js/presupuestos.js"></script>
   <script type="module" src="js/egresos.js"></script>
+  <script type="module" src="js/configuracion.js"></script>
   <div id="area-impresion"></div>
 </body>
 </html>

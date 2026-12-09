@@ -13,6 +13,9 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
+import { obtenerConfig } from "./config-app.js";
+import { leerFacturaCompra, hayClaveIA } from "./ia-claude.js";
+
 const materiasPrimasRef = collection(db, "materiasPrimas");
 const movimientosCompraRef = collection(db, "movimientosCompra");
 const proveedoresRef = collection(db, "proveedores");
@@ -211,12 +214,21 @@ const btnCancelarEdicionProveedor = document.getElementById("btn-cancelar-edicio
 
 let editandoProveedorId = null;
 
+// Proveedor leído de una factura que todavía no existe en la base:
+// se muestra como opción en el formulario y se crea recién al
+// registrar la compra (si se cancela, no queda nada cargado).
+const VALOR_PROVEEDOR_NUEVO = "__nuevo__";
+let proveedorPendiente = null; // { nombre, cuit } o null
+
 function renderSelectCompraProveedor(proveedores) {
   const valorPrevio = selectCompraProveedor.value;
   selectCompraProveedor.innerHTML =
     '<option value="" disabled selected>Elegir proveedor...</option>' +
+    (proveedorPendiente
+      ? `<option value="${VALOR_PROVEEDOR_NUEVO}">➕ Nuevo: ${escapeHtml(proveedorPendiente.nombre)} (se crea al registrar)</option>`
+      : "") +
     proveedores.map((p) => `<option value="${p.id}">${escapeHtml(p.nombre)}</option>`).join("");
-  if (proveedores.some((p) => p.id === valorPrevio)) {
+  if (proveedores.some((p) => p.id === valorPrevio) || (valorPrevio === VALOR_PROVEEDOR_NUEVO && proveedorPendiente)) {
     selectCompraProveedor.value = valorPrevio;
   }
 }
@@ -386,7 +398,16 @@ function crearLineaCompra(item = {}) {
     <input type="number" class="linea-monto" min="0" step="any" placeholder="Monto" value="${item.monto ?? ""}" />
     <button type="button" class="boton-quitar-fila" title="Quitar">×</button>
   `;
-  if (item.materiaId) fila.querySelector(".linea-elemento").value = item.materiaId;
+  if (item.notaFactura) {
+    const nota = document.createElement("div");
+    nota.className = "linea-compra-nota" + (item.materiaId ? "" : " falta-elemento");
+    nota.textContent = item.notaFactura;
+    fila.appendChild(nota);
+    fila.querySelector(".linea-elemento").addEventListener("change", () => nota.classList.remove("falta-elemento"));
+  }
+  if (item.materiaId && materialesCache.some((m) => m.id === item.materiaId)) {
+    fila.querySelector(".linea-elemento").value = item.materiaId;
+  }
   if (item.modoPrecio) fila.querySelector(".linea-modo-precio").value = item.modoPrecio;
 
   fila.querySelector(".boton-quitar-fila").addEventListener("click", () => {
@@ -456,6 +477,10 @@ selectTipoFactura.addEventListener("change", actualizarDesgloseCalculado);
 function resetearFormCompra() {
   editandoCompraId = null;
   itemsOriginalesEdicion = [];
+  proveedorPendiente = null;
+  renderSelectCompraProveedor(proveedoresCache);
+  cajaFacturaIA.hidden = false;
+  mostrarEstadoIA("");
   inputCompraFecha.value = dateAFechaInput(new Date());
   selectCompraProveedor.value = "";
   selectTipoFactura.value = "con_iva_no_incluido";
@@ -470,10 +495,6 @@ function resetearFormCompra() {
 document.getElementById("btn-abrir-compra").addEventListener("click", () => {
   if (materialesCache.length === 0) {
     alert("Primero tenés que cargar al menos un elemento.");
-    return;
-  }
-  if (proveedoresCache.length === 0) {
-    alert("Primero tenés que cargar al menos un proveedor.");
     return;
   }
   resetearFormCompra();
@@ -537,6 +558,10 @@ tablaComprasBody.addEventListener("click", (e) => {
     if (!compra) return;
     editandoCompraId = compra.id;
     itemsOriginalesEdicion = compra.items || [];
+    proveedorPendiente = null;
+    renderSelectCompraProveedor(proveedoresCache);
+    cajaFacturaIA.hidden = true;
+    mostrarEstadoIA("");
     inputCompraFecha.value = compra.fecha ? dateAFechaInput(compra.fecha.toDate()) : dateAFechaInput(new Date());
     selectCompraProveedor.value = compra.proveedorId;
     selectTipoFactura.value = compra.tipoFactura || "con_iva_no_incluido";
@@ -573,7 +598,7 @@ btnGuardarCompra.addEventListener("click", async () => {
   errorCompra.hidden = true;
 
   const fechaValor = inputCompraFecha.value;
-  const proveedorId = selectCompraProveedor.value;
+  let proveedorId = selectCompraProveedor.value;
   const tipoFactura = selectTipoFactura.value;
   if (!fechaValor) {
     errorCompra.textContent = "Elegí una fecha.";
@@ -593,6 +618,9 @@ btnGuardarCompra.addEventListener("click", async () => {
 
   btnGuardarCompra.disabled = true;
   try {
+    if (proveedorId === VALOR_PROVEEDOR_NUEVO) {
+      proveedorId = await crearProveedorPendiente();
+    }
     if (editandoCompraId) {
       await actualizarCompra(editandoCompraId, itemsOriginalesEdicion, { fecha, proveedorId, tipoFactura, items });
     } else {
@@ -804,3 +832,236 @@ function escapeHtml(str) {
   div.textContent = str ?? "";
   return div.innerHTML;
 }
+
+// =====================================================================
+// Carga de compra desde una factura (foto o PDF) leída por Claude
+// =====================================================================
+
+const cajaFacturaIA = document.getElementById("compra-caja-ia");
+const inputArchivoFactura = document.getElementById("compra-archivo-factura");
+const btnSubirFactura = document.getElementById("btn-subir-factura");
+const estadoIA = document.getElementById("compra-estado-ia");
+
+function mostrarEstadoIA(html, tipo = "info") {
+  estadoIA.innerHTML = html;
+  estadoIA.className = `estado-factura-ia ${tipo}`;
+  estadoIA.hidden = !html;
+}
+
+function normalizarTexto(t) {
+  return (t || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\b(s\.?\s?a\.?\s?s?|s\.?\s?r\.?\s?l|s\.?\s?a)\b\.?/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+function soloDigitos(t) {
+  return (t || "").replace(/\D/g, "");
+}
+
+// Busca el proveedor de la factura entre los cargados: primero lo que
+// propuso Claude, después por CUIT y por último por nombre.
+function buscarProveedorExistente(p) {
+  if (p.proveedor_id_existente && proveedoresCache.some((x) => x.id === p.proveedor_id_existente)) {
+    return p.proveedor_id_existente;
+  }
+  const cuit = soloDigitos(p.cuit);
+  if (cuit.length === 11) {
+    const porCuit = proveedoresCache.find((x) => soloDigitos(x.cuit) === cuit);
+    if (porCuit) return porCuit.id;
+  }
+  const nombre = normalizarTexto(p.nombre);
+  if (nombre) {
+    const porNombre = proveedoresCache.find((x) => normalizarTexto(x.nombre) === nombre);
+    if (porNombre) return porNombre.id;
+  }
+  return null;
+}
+
+async function crearProveedorPendiente() {
+  const { nombre, cuit } = proveedorPendiente;
+  const ref = await addDoc(proveedoresRef, {
+    nombre,
+    cuit: cuit || null,
+    activo: true,
+    origen: "factura_ia",
+    creadoEn: serverTimestamp()
+  });
+  // Desde acá el proveedor ya existe: si la compra fallara, un
+  // reintento usa este mismo (no se duplica).
+  proveedorPendiente = null;
+  renderSelectCompraProveedor(proveedoresCache);
+  if (!proveedoresCache.some((p) => p.id === ref.id)) {
+    selectCompraProveedor.insertAdjacentHTML("beforeend", `<option value="${ref.id}">${escapeHtml(nombre)}</option>`);
+  }
+  selectCompraProveedor.value = ref.id;
+  return ref.id;
+}
+
+const ETIQUETA_COMPROBANTE = {
+  A: "Factura A",
+  B: "Factura B",
+  C: "Factura C",
+  M: "Factura M",
+  ticket: "Ticket",
+  remito: "Remito",
+  presupuesto: "Presupuesto",
+  otro: "Comprobante"
+};
+
+function aplicarLecturaFactura(r) {
+  if (!r.es_factura_de_compra) {
+    mostrarEstadoIA(
+      `<strong>No parece una factura de compra.</strong> ${escapeHtml(
+        r.motivo_si_no_es || "Revisá el archivo."
+      )} No se completó nada.`,
+      "error"
+    );
+    return;
+  }
+
+  const avisos = [];
+
+  // Fecha
+  if (r.fecha && /^\d{4}-\d{2}-\d{2}$/.test(r.fecha)) {
+    inputCompraFecha.value = r.fecha;
+  } else {
+    avisos.push("No se pudo leer la fecha: quedó la de hoy, revisala.");
+  }
+
+  // Proveedor
+  const prov = r.proveedor || {};
+  const idExistente = buscarProveedorExistente(prov);
+  if (idExistente) {
+    proveedorPendiente = null;
+    renderSelectCompraProveedor(proveedoresCache);
+    selectCompraProveedor.value = idExistente;
+  } else if (prov.nombre) {
+    proveedorPendiente = { nombre: prov.nombre.trim(), cuit: prov.cuit || null };
+    renderSelectCompraProveedor(proveedoresCache);
+    selectCompraProveedor.value = VALOR_PROVEEDOR_NUEVO;
+    avisos.push(
+      `El proveedor <strong>${escapeHtml(prov.nombre)}</strong>${
+        prov.cuit ? ` (CUIT ${escapeHtml(prov.cuit)})` : ""
+      } no estaba cargado: se va a crear al registrar la compra.`
+    );
+  } else {
+    avisos.push("No se pudo leer el proveedor: elegilo a mano.");
+  }
+
+  // Tipo de comprobante → facturación de la compra.
+  // Factura A/M: el IVA se discrimina → precios sin IVA (+21%).
+  // B, C, ticket u otros: el IVA no se puede tomar como crédito → "sin factura" con el importe final.
+  const items = Array.isArray(r.items) ? r.items : [];
+  const discriminaIva = r.tipo_comprobante === "A" || r.tipo_comprobante === "M";
+  const todosConNeto = items.length > 0 && items.every((it) => typeof it.importe_linea_sin_iva === "number");
+  let usarNeto;
+  if (discriminaIva && todosConNeto) {
+    selectTipoFactura.value = "con_iva_no_incluido";
+    usarNeto = true;
+  } else if (discriminaIva) {
+    selectTipoFactura.value = "con_iva_incluido";
+    usarNeto = false;
+  } else {
+    selectTipoFactura.value = "sin_factura";
+    usarNeto = false;
+    avisos.push(
+      `Es ${ETIQUETA_COMPROBANTE[r.tipo_comprobante] || "un comprobante"} (no discrimina IVA): se cargó como «Sin factura» con el importe final. Cambialo si corresponde.`
+    );
+  }
+
+  // Líneas
+  lineasCompraContenedor.innerHTML = "";
+  let sinElemento = 0;
+  items.forEach((it) => {
+    const materiaId = it.elemento_id && materialesCache.some((m) => m.id === it.elemento_id) ? it.elemento_id : "";
+    if (!materiaId) sinElemento++;
+    const importe = usarNeto ? it.importe_linea_sin_iva : (it.importe_linea_final ?? it.importe_linea_sin_iva);
+    const partesNota = [`En la factura: «${it.descripcion}»`];
+    if (it.nota) partesNota.push(it.nota);
+    if (!materiaId) partesNota.push("→ elegí el elemento (o quitá la línea si no va al stock)");
+    lineasCompraContenedor.appendChild(
+      crearLineaCompra({
+        materiaId,
+        cantidad: typeof it.cantidad === "number" ? Math.round(it.cantidad * 10000) / 10000 : "",
+        modoPrecio: "total",
+        monto: typeof importe === "number" ? round2(importe) : "",
+        notaFactura: partesNota.join(" · ")
+      })
+    );
+  });
+  if (items.length === 0) {
+    lineasCompraContenedor.appendChild(crearLineaCompra());
+    avisos.push("No se encontraron renglones en la factura: cargalos a mano.");
+  }
+  if (sinElemento > 0) {
+    avisos.push(
+      `${sinElemento} renglón(es) no coinciden con ningún elemento cargado: elegilos en la lista (si es un elemento nuevo, crealo primero con «+ Nuevo elemento»).`
+    );
+  }
+  actualizarDesgloseCalculado();
+
+  // Control: el total calculado contra el total impreso en la factura.
+  const totalFactura = r.total_comprobante;
+  if (typeof totalFactura === "number" && totalFactura > 0) {
+    const filas = Array.from(lineasCompraContenedor.querySelectorAll(".linea-compra"));
+    let totalCalculado = 0;
+    filas.forEach((fila) => {
+      const cantidad = parseFloat(fila.querySelector(".linea-cantidad").value) || 0;
+      const modo = fila.querySelector(".linea-modo-precio").value;
+      const monto = parseFloat(fila.querySelector(".linea-monto").value) || 0;
+      totalCalculado += desgloseDesdeTotal(modo === "total" ? monto : cantidad * monto, selectTipoFactura.value).totalConIva;
+    });
+    const diferencia = totalFactura - totalCalculado;
+    if (Math.abs(diferencia) > Math.max(1, totalFactura * 0.005)) {
+      avisos.push(
+        `El total de la factura es ${formatoMoneda.format(totalFactura)} y lo cargado suma ${formatoMoneda.format(
+          totalCalculado
+        )} (diferencia ${formatoMoneda.format(diferencia)}). Puede deberse a percepciones u otros conceptos: revisalo.`
+      );
+    }
+  }
+
+  (r.observaciones || []).forEach((o) => avisos.push(escapeHtml(o)));
+
+  const titulo = `${ETIQUETA_COMPROBANTE[r.tipo_comprobante] || "Comprobante"}${
+    r.numero_comprobante ? ` ${escapeHtml(r.numero_comprobante)}` : ""
+  }${prov.nombre ? ` de ${escapeHtml(prov.nombre.replace(/\.+$/, ""))}` : ""}`;
+  mostrarEstadoIA(
+    `<strong>✓ Leída: ${titulo}.</strong> Revisá los datos y tocá «Registrar compra». Nada se guarda hasta que lo confirmes.` +
+      (avisos.length ? `<ul>${avisos.map((a) => `<li>${a}</li>`).join("")}</ul>` : ""),
+    avisos.length ? "aviso" : "ok"
+  );
+}
+
+inputArchivoFactura.addEventListener("change", async () => {
+  const archivo = inputArchivoFactura.files[0];
+  inputArchivoFactura.value = ""; // permite volver a subir el mismo archivo
+  if (!archivo) return;
+
+  if (!hayClaveIA()) {
+    mostrarEstadoIA(
+      "Para leer facturas falta cargar la clave de IA en el menú <strong>Datos y configuración</strong>.",
+      "error"
+    );
+    return;
+  }
+
+  btnSubirFactura.classList.add("cargando");
+  mostrarEstadoIA(`Leyendo <strong>${escapeHtml(archivo.name)}</strong> con Claude… (puede tardar unos segundos)`, "info");
+  try {
+    const config = obtenerConfig();
+    const resultado = await leerFacturaCompra(archivo, {
+      empresa: { razonSocial: config.empresaRazonSocial, cuit: config.empresaCuit },
+      proveedores: proveedoresCache.map((p) => ({ id: p.id, nombre: p.nombre, cuit: p.cuit || "" })),
+      elementos: materialesCache.map((m) => ({ id: m.id, nombre: m.nombre, unidad: m.unidad }))
+    });
+    aplicarLecturaFactura(resultado);
+  } catch (error) {
+    console.error(error);
+    mostrarEstadoIA(escapeHtml(error.message || "No se pudo leer la factura."), "error");
+  } finally {
+    btnSubirFactura.classList.remove("cargando");
+  }
+});

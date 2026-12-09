@@ -5,7 +5,8 @@ const paneles = {
   "nav-ventas": document.getElementById("panel-ventas"),
   "nav-presupuestos": document.getElementById("panel-presupuestos"),
   "nav-egresos": document.getElementById("panel-egresos"),
-  "nav-balance": document.getElementById("panel-balance")
+  "nav-balance": document.getElementById("panel-balance"),
+  "nav-configuracion": document.getElementById("panel-configuracion")
 };
 
 Object.keys(paneles).forEach((idBoton) => {

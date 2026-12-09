@@ -1325,3 +1325,255 @@ button {
     flex: 0 0 180px;
   }
 }
+
+/* ---------- Panel "Datos y configuración" ---------- */
+.tarjeta-config {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 24px 28px;
+  margin-bottom: 24px;
+  max-width: 900px;
+}
+
+.tarjeta-config h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+
+.ayuda-config {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+
+.ayuda-config code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.estado-config {
+  font-size: 13px;
+  padding: 8px 12px;
+  margin: 0 0 16px;
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+}
+
+.estado-config.activo {
+  border-left-color: var(--success);
+  color: var(--success);
+}
+
+.estado-config.inactivo {
+  border-left-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.grilla-config {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0 16px;
+}
+
+.grilla-config .span-2 {
+  grid-column: span 2;
+}
+
+.grilla-config label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+.grilla-config input,
+.grilla-config select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 10px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.campo-con-boton {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.campo-con-boton input {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+
+.campo-con-boton button {
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.nota-config {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0 0 14px;
+}
+
+.acciones-config {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ok-form {
+  color: var(--success);
+  font-size: 13px;
+  margin: -6px 0 14px;
+}
+
+.lista-config {
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+@media (max-width: 760px) {
+  .grilla-config {
+    grid-template-columns: 1fr;
+  }
+  .grilla-config .span-2 {
+    grid-column: auto;
+  }
+  .tarjeta-config {
+    padding: 18px;
+  }
+}
+
+/* ---------- Registrar compra: carga desde factura con IA ---------- */
+.caja-factura-ia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border: 1px dashed var(--accent);
+  background: #fdf6ee;
+}
+
+.caja-factura-ia[hidden] {
+  display: none;
+}
+
+.caja-factura-ia-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.caja-factura-ia-texto strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.modal-tarjeta label.boton-subir-factura {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.boton-subir-factura.cargando {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.estado-factura-ia {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 14px;
+  margin: -6px 0 18px;
+  border-left: 3px solid var(--steel);
+  background: var(--bg);
+}
+
+.estado-factura-ia.ok {
+  border-left-color: var(--success);
+}
+
+.estado-factura-ia.aviso {
+  border-left-color: var(--accent);
+  background: #fdf1e7;
+}
+
+.estado-factura-ia.error {
+  border-left-color: var(--danger);
+  color: var(--danger);
+  background: #fbeeeb;
+}
+
+.estado-factura-ia ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.linea-compra-nota {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: -2px;
+}
+
+.linea-compra-nota.falta-elemento {
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .caja-factura-ia {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .modal-tarjeta label.boton-subir-factura {
+    justify-content: center;
+  }
+}
+
+/* Ajustes de ancho: .boton-secundario es 100% por defecto */
+.caja-factura-ia-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.modal-tarjeta label.boton-subir-factura,
+.campo-con-boton .boton-secundario,
+.acciones-config .boton-secundario,
+.acciones-config .boton-primario {
+  width: auto;
+}
+
+.acciones-config button {
+  min-width: 150px;
+}
+
+@media (max-width: 760px) {
+  .modal-tarjeta label.boton-subir-factura {
+    width: 100%;
+  }
+  .acciones-config {
+    flex-wrap: wrap;
+  }
+  .acciones-config button {
+    flex: 1 1 140px;
+  }
+}
