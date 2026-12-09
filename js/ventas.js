@@ -313,8 +313,10 @@ function crearLineaVenta(item = null) {
   const inputPrecio = fila.querySelector(".linea-venta-precio");
 
   // Buscador: se tipean las primeras letras y aparecen las opciones,
-  // con el stock disponible de cada una a la derecha.
+  // con el stock disponible de cada una a la derecha. Si lo escrito no
+  // está en la lista, se puede usar como ítem de texto libre (no mueve stock).
   crearBuscadorItems(selectItem, {
+    permitirTextoLibre: true,
     detalle: (valor) => {
       const [tipo, refId] = valor.split(":");
       return `stock ${formatoNumero.format(disponibleDeItem(tipo, refId))}`;
@@ -480,7 +482,7 @@ function leerLineasVenta() {
     const cantidad = parseFloat(fila.querySelector(".linea-venta-cantidad").value);
     const precioUnitario = parseFloat(fila.querySelector(".linea-venta-precio").value);
     if (!valorSelect || !(cantidad > 0) || !(precioUnitario >= 0)) {
-      errorVenta.textContent = "Completá el producto/conjunto, la cantidad y el precio en cada línea (o quitá la línea).";
+      errorVenta.textContent = "Completá el ítem, la cantidad y el precio en cada línea (o quitá la línea).";
       errorVenta.hidden = false;
       return null;
     }
